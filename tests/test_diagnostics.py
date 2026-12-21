@@ -412,7 +412,7 @@ class FaultCodesTest(unittest.TestCase):
         mine.send(controller_state(6, 0, 1))  # a tap: back to the list, on DME
         mine.send(controller_state(7, 0, 0))  # up to Read all
         mine.send(controller_state(8, PUSH, 0))
-        app.wait(r"HKFM: read: state 3, 0 codes")
+        app.wait(r"HKFM: read: state 3, count unknown")
         self.assertEqual(len([uds for _, uds in self.car.asked if uds[:1] == b"\x19"]), 1 + 9)
         # OBD codes from the units that have them and answered: the engine
         # three times; the gearbox has no OBD answer, so once.
@@ -442,7 +442,7 @@ class FaultCodesTest(unittest.TestCase):
         mine.send(controller_state(11, 0, 6))  # up to Read 8 of 9 units
         mine.send(controller_state(12, 0, 1))
         mine.send(controller_state(13, PUSH, 1))
-        app.wait(r"HKFM: read: state 3, 0 codes")
+        app.wait(r"HKFM: read: state 3, count unknown")
         time.sleep(0.3)
         read = [ecu for ecu, uds in self.car.asked if uds[:1] == b"\x19"]
         self.assertEqual(sorted(read), sorted([0x12, 0x18, 0x19, 0x29, 0x01, 0x30, 0x40, 0x0D]))
@@ -811,9 +811,9 @@ class PackageTest(unittest.TestCase):
                        check=True, capture_output=True)
         package = tmp / ("diagnostics-0.1.0-x86.nbt" if x86 else "diagnostics-0.1.0.nbt")
         out = subprocess.run([str(VERIFY), *(["--platform", "qnx6.5-x86"] if x86 else []), str(package),
-                              str(public), "diagnostics", "nbt_6.5_armv7"],
+                              str(public), "tg-diagnostics", "nbt_6.5_armv7"],
                              check=True, capture_output=True, text=True).stdout
-        self.assertIn("app=diagnostics\n", out)
+        self.assertIn("app=tg-diagnostics\n", out)
         self.assertIn("bridge=1.20\n", out)
         self.assertIn("bridge-uses=show,controller\n", out)
         self.assertIn("bridge-optional=status,live-settings,diag,companion,touch\n", out)

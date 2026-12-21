@@ -226,9 +226,22 @@ void Scanner::run(const Job& job) {
   uint8_t answer[4 * 255 + 1];
   size_t size = 0;
   nbt::app::Diag::Status status;
+  bool retried = false;
   for (;;) {
     status = diag_.codes(unit.address, kFaultMask, answer, sizeof(answer), &size, &result.nrc);
-    if (status != nbt::app::Diag::kNoRoute || diag_.last_via() != nbt::app::Diag::kViaMost ||
+    // One delayed second chance for an intermittent EGS on MOST.
+    // Do not replay clear, after-clear, policy refusal or negative replies.
+    if (!retried && !job.after_clear && unit.address == 0x18 &&
+        diag_.last_via() == nbt::app::Diag::kViaMost &&
+        (status == nbt::app::Diag::kTimeout || status == nbt::app::Diag::kNoRoute)) {
+      retried = true;
+      if (quitting()) return;
+      usleep(kLinkRetryUs);
+      if (quitting()) return;
+      continue;
+    }
+    if (retried || job.after_clear || status != nbt::app::Diag::kNoRoute ||
+        diag_.last_via() != nbt::app::Diag::kViaMost ||
         nbt::app::monotonic_ms() >= settle_until_ || quitting()) {
       break;
     }
@@ -248,9 +261,15 @@ void Scanner::run(const Job& job) {
   result.cleared = job.after_clear;
   char text[32];
   summary(result, text, sizeof(text));
-  nbt::app::log_info("%s: read: state %d, %u codes (%s, %s)", unit.name,
-                     static_cast<int>(result.state), static_cast<unsigned>(result.total), text,
-                     result.most ? "MOST link" : "gateway");
+  const char* via = result.most ? "MOST link" :
+                    diag_.last_via() == nbt::app::Diag::kViaGateway ? "gateway" : "no route selected";
+  if (result.state == UnitResult::kRead) {
+    nbt::app::log_info("%s: read: state %d, %u codes (%s, %s)", unit.name,
+                       static_cast<int>(result.state), static_cast<unsigned>(result.total), text, via);
+  } else {
+    nbt::app::log_info("%s: read: state %d, count unknown (%s, %s, status %d, nrc %02X)", unit.name,
+                       static_cast<int>(result.state), text, via, static_cast<int>(status), result.nrc);
+  }
   set(job.unit, result);
 }
 
